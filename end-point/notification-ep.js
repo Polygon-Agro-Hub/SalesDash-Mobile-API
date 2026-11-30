@@ -1,5 +1,6 @@
 const notificationDao = require("../dao/notification-dao");
 const notificationCache = require("../services/notification-cache");
+const pushNotificationService = require("../services/pushNotificationService");
 
 // Get All Notification
 exports.getNotifications = async (req, res) => {
@@ -128,9 +129,9 @@ exports.registerPushToken = async (req, res) => {
   }
 };
 
-const pushNotificationService = require("../services/pushNotificationService");
 
-// Send Notification (Inserts into DB + sends Firebase FCM / Expo Push Notification to Device even when app is closed)
+
+// Send Notification
 exports.sendNotification = async (req, res) => {
   try {
     const { orderId, title, message } = req.body;

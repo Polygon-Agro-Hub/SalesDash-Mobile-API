@@ -1,7 +1,7 @@
 const Joi = require("joi");
 
-// Item Validation
-const itemSchema = Joi.object({
+// Item Validation Schema
+exports.itemSchema = Joi.object({
   productId: Joi.number().integer().positive().required(),
   qty: Joi.number().positive().required(),
   unit: Joi.string().trim().required(),
@@ -9,8 +9,8 @@ const itemSchema = Joi.object({
   discount: Joi.number().min(0).default(0),
 });
 
-// Order Validation
-const orderValidationSchema = Joi.object({
+// Order Validation Schema
+exports.orderValidationSchema = Joi.object({
   orderData: Joi.object({
     userId: Joi.number().required(),
     isPackage: Joi.number().valid(0, 1).required(),
@@ -53,7 +53,7 @@ const orderValidationSchema = Joi.object({
       otherwise: Joi.forbidden(),
     }),
 
-    items: Joi.array().items(itemSchema).optional(),
+    items: Joi.array().items(exports.itemSchema).optional(),
     isFinalizeImdt: Joi.number().valid(0, 1).optional(),
     isConfirmed: Joi.number().valid(0, 1).optional(),
     isPaySMS: Joi.number().valid(0, 1).optional(),
@@ -62,5 +62,3 @@ const orderValidationSchema = Joi.object({
     isWholesale: Joi.number().valid(0, 1).optional(),
   }).required(),
 });
-
-module.exports = orderValidationSchema;

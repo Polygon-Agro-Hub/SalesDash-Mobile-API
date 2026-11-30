@@ -81,7 +81,7 @@ const auth = (req, res, next) => {
 
       // Attach decoded token to request
       req.user = decoded;
-      next(); // Continue to the next middleware or route handler
+      next(); 
     });
   });
 };
