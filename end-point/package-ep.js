@@ -86,10 +86,9 @@ exports.getMarketplaceItemDetails = asyncHandler(async (req, res) => {
       return res.status(404).json({ message: "Marketplace item not found" });
     }
 
-    // Send successful response with the marketplace item details
     res.status(200).json({
       message: "Marketplace item fetched successfully",
-      data: marketplaceItem, // Directly returning the single record
+      data: marketplaceItem, 
     });
   } catch (error) {
     console.error("Error fetching marketplace item:", error);
@@ -118,7 +117,6 @@ exports.getMarketplacePackage = asyncHandler(async (req, res) => {
       return res.status(404).json({ message: "Marketplace item not found" });
     }
 
-    // Send successful response with the marketplace item details
     res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
     res.setHeader("Pragma", "no-cache");
     res.setHeader("Expires", "0");
@@ -292,9 +290,6 @@ exports.notifyPackageUpdate = asyncHandler(async (req, res) => {
       const broadcastData = freshPackages && freshPackages.length > 0 ? freshPackages : payload;
       io.emit("packagesUpdated", broadcastData);
       io.emit("packageUpdated", broadcastData);
-      console.log(
-        `📢 [PackageService] Broadcasted real-time packagesUpdated to all clients (${freshPackages.length} packages in cache)`
-      );
     }
 
     res.status(200).json({

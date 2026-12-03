@@ -1,5 +1,4 @@
 const db = require("../startup/database");
-const smsService = require("../services/sms-service");
 const orderSmsHelper = require("../services/order-sms-helper");
 const QRCode = require("qrcode");
 const uploadFileToS3 = require("../middleware/s3upload");
@@ -42,8 +41,6 @@ exports.processOrder = async (orderData, salesAgentId) => {
     let processOrderId;
     let processOrderIds = [];
 
-    // NEW: process orders that fall on the EPSD date and qualify for
-    // auto-confirm (used for the Card payment reminder in STEP 7)
     const epsdProcessOrderIds = [];
 
     const isRecurring =
@@ -138,7 +135,7 @@ exports.processOrder = async (orderData, salesAgentId) => {
               null,
           };
 
-        // NEW: meta receives qualifiesForAutoConfirm from insertProcessOrder
+        // meta receives qualifiesForAutoConfirm from insertProcessOrder
         const meta = {};
         const pId = await insertProcessOrder(
           connection,
@@ -156,7 +153,7 @@ exports.processOrder = async (orderData, salesAgentId) => {
       // One Time
       const date1 = parseDateValue(orderData.sheduleDate);
 
-      // NEW: meta receives qualifiesForAutoConfirm from insertProcessOrder
+      // meta receives qualifiesForAutoConfirm from insertProcessOrder
       const meta = {};
       processOrderId = await insertProcessOrder(
         connection,
@@ -213,8 +210,6 @@ exports.processOrder = async (orderData, salesAgentId) => {
       }
     }
 
-    // Payment reminder rows (Card + EPSD only) – saved in the same transaction
-    // so the row is guaranteed even if the Polygon webhook call later fails.
     const isCardPayment =
       orderData.paymentMethod &&
       String(orderData.paymentMethod).toLowerCase().includes("card");
@@ -278,7 +273,7 @@ exports.processOrder = async (orderData, salesAgentId) => {
               scheduledDate: row.sheduleDate,
               orderPlacedDate,
               userId: orderData.userId,
-              skipDbInsert: true, // row already in DB; Polygon must NOT insert again
+              skipDbInsert: true,
             })
             .catch((err) =>
               console.warn(
@@ -379,27 +374,6 @@ function getBuildingTypeInt(buildingType) {
 
 const DAY_MAP = { Mo: 1, Tu: 2, We: 3, Th: 4, Fr: 5, Sa: 6, Su: 0 };
 
-function getUpcomingDeliveryDates(selectedDays, minDaysAhead = 3) {
-  const minDate = new Date();
-  minDate.setDate(minDate.getDate() + minDaysAhead);
-  minDate.setHours(0, 0, 0, 0);
-
-  const daysArr =
-    Array.isArray(selectedDays) && selectedDays.length > 0
-      ? selectedDays
-      : ["Tu"];
-
-  return daysArr
-    .map((d) => {
-      const targetDay = DAY_MAP[d] !== undefined ? DAY_MAP[d] : 2;
-      const dt = new Date(minDate);
-      while (dt.getDay() !== targetDay) {
-        dt.setDate(dt.getDate() + 1);
-      }
-      return dt;
-    })
-    .sort((a, b) => a.getTime() - b.getTime());
-}
 
 function parseDateValue(val) {
   if (!val) return null;
@@ -481,16 +455,12 @@ async function assignCenterToOrder(
       return;
     }
 
-    // Step 4: Use companyCenterId — it references distributedcompanycenter(id) ✅
+    // Step 4: Use companyCenterId 
     const companyCenterId = centerOwnCityResult[0].companyCenterId;
 
     await connection.query(
       "UPDATE orders SET assignCoMCenId = ? WHERE id = ?",
       [companyCenterId, orderId],
-    );
-
-    console.log(
-      `🎯 Assigned companyCenterId ${companyCenterId} to orderId ${orderId}`,
     );
   } catch (error) {
     console.error("Error in assignCenterToOrder:", error);
@@ -685,8 +655,8 @@ async function generateQRCode(text) {
     });
 
     // Upload to R2 using existing middleware
-    const fileName = `${text}.png`; // Use invoice number as filename
-    const keyPrefix = "qrcodes/invoices"; // Folder structure in R2
+    const fileName = `${text}.png`;
+    const keyPrefix = "qrcodes/invoices";
 
     const publicUrl = await uploadFileToS3(qrCodeBuffer, fileName, keyPrefix);
 
@@ -780,7 +750,7 @@ async function insertProcessOrder(
   orderData,
   targetScheduleDate = null,
   userDetails = null,
-  meta = {}, // NEW: output object, we set meta.qualifiesForAutoConfirm
+  meta = {},
 ) {
   try {
     await connection.query("CALL generate_invoice_number(@new_inv_no)");
@@ -808,13 +778,6 @@ async function insertProcessOrder(
     const isPackageOrder = Number(orderData.isPackage) === 1;
     const isAlacarteOnly = !isWholesale && !isPackageOrder;
 
-    // Auto-confirm rules:
-    // 1. Order type qualifies:
-    //    - Only alacarte items (isPackage === 0)
-    //    - Packages (isPackage === 1) WITH "finalize immediately" (isFinalizeImdt === 1)
-    // 2. Schedule date is the Earliest Possible Schedule Date (EPSD, 6:00 PM cutoff
-    //    in Colombo timezone, wholesale/retail/alacarte)
-    // 3. Payment method is NOT Card  (Card orders stay isConfirmed = 0)
     const colomboNow = getColomboNow();
     const isAfterCutoff = colomboNow.isAfterCutoff;
     const extraDays = isAlacarteOnly
@@ -850,27 +813,21 @@ async function insertProcessOrder(
       );
 
       if (isAlacarteOnly) {
-        // Alacarte Retail EPSD (1-day gap):
-        // Before 6 PM: Today + 2 days (e.g. today 20 -> 22)
-        // After 6 PM:  Today + 3 days (e.g. today 20 -> 23)
+
         if (!isAfterCutoff && diffDays === 2) {
           isEpsdDate = true;
         } else if (isAfterCutoff && diffDays === 3) {
           isEpsdDate = true;
         }
       } else if (isWholesale) {
-        // Wholesale EPSD:
-        // Before 6 PM: Today + 2 days
-        // After 6 PM:  Today + 3 days
+
         if (!isAfterCutoff && diffDays === 2) {
           isEpsdDate = true;
         } else if (isAfterCutoff && diffDays === 3) {
           isEpsdDate = true;
         }
       } else {
-        // Retail Package EPSD (unchanged):
-        // Before 6 PM: Today + 3 days
-        // After 6 PM:  Today + 4 days
+
         if (!isAfterCutoff && diffDays === 3) {
           isEpsdDate = true;
         } else if (isAfterCutoff && diffDays === 4) {
@@ -887,17 +844,15 @@ async function insertProcessOrder(
 
     const isAutoConfirmType = !isPackageOrder || isFinalizeImmediate;
 
-    // NEW: qualifies for EPSD auto-confirm regardless of payment method.
-    // Reported back to processOrder so the Card payment reminder still fires.
+
     const qualifiesForAutoConfirm = isAutoConfirmType && isEpsdDate;
     if (meta) {
       meta.qualifiesForAutoConfirm = qualifiesForAutoConfirm;
-      // Payment reminder depends ONLY on the EPSD date (+ Card, checked in processOrder),
-      // not on package / finalize-immediately.
+
       meta.isEpsdDate = isEpsdDate;
     }
 
-    // CHANGED: Card orders must stay isConfirmed = 0 (confirmed after payment)
+
     const isConfirmedValue =
       qualifiesForAutoConfirm && paymentMethodValue !== "Card" ? 1 : 0;
 
@@ -952,7 +907,7 @@ async function insertProcessOrder(
       ],
     );
 
-    return result.insertId; // Return the processOrderId
+    return result.insertId;
   } catch (error) {
     console.error("Error in insertProcessOrder:", error);
     throw new Error(`Failed to insert process order: ${error.message}`);
@@ -1531,14 +1486,14 @@ o.phone2 AS orderPhone2,
         firstName: order.firstName,
         lastName: order.lastName,
         phoneCode: order.orderPhoneCode1 || "+94",
-        phoneNumber: order.orderPhone1 || order.phoneNumber, // account phone only as fallback
+        phoneNumber: order.orderPhone1 || order.phoneNumber,
         phoneCode2: order.orderPhoneCode2 || "",
         phoneNumber2: order.orderPhone2 || "",
         buildingType: buildingType,
         buyerType: order.buyerType,
       },
-      fullAddress: formattedAddress, // single-string address (e.g. for confirm screen)
-      buildingDetails: buildingDetails, // raw fields (e.g. for invoice screen)
+      fullAddress: formattedAddress,
+      buildingDetails: buildingDetails,
       orderStatus: {
         invoiceNumber: order.invoiceNumber,
         status: order.status,
@@ -1560,7 +1515,6 @@ o.phone2 AS orderPhone2,
     console.error("Database error:", err);
     throw err;
   } finally {
-    // Always release the connection back to the pool
     if (connection) {
       connection.release();
     }
@@ -1639,7 +1593,6 @@ exports.getOrderByCustomerId = (
   });
 };
 
-// Replace your existing exports.getAllOrderDetails in the order DAO with this.
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -1662,7 +1615,7 @@ exports.getAllOrderDetails = async (
 
     const { search = "", dateFrom = "", dateTo = "" } = filters;
 
-    // ---------- shared WHERE clause (used by BOTH count and data query) ----------
+
     const where = [];
     const params = [];
 
@@ -1672,7 +1625,7 @@ exports.getAllOrderDetails = async (
     }
 
     if (search) {
-      // escape LIKE wildcards so "%" / "_" in the input are treated literally
+
       const escaped = search.replace(/[\\%_]/g, "\\$&");
       where.push("p.invNo LIKE ?");
       params.push(`%${escaped}%`);
@@ -1691,14 +1644,14 @@ exports.getAllOrderDetails = async (
       LEFT JOIN collection_officer.marketplaceusers m ON o.userId = m.id
     `;
 
-    // ---------- total count (matches the active search/filter) ----------
+
     const [countResult] = await connection.execute(
       `SELECT COUNT(*) AS totalCount ${fromSql} ${whereSql}`,
       params,
     );
     const totalCount = countResult[0].totalCount;
 
-    // ---------- page of orders ----------
+
     const sql = `
       SELECT
         o.id AS orderId,
@@ -1734,7 +1687,7 @@ exports.getAllOrderDetails = async (
       return { orders: [], totalCount };
     }
 
-    // ---------- addresses: 2 batched queries instead of 1-2 per order ----------
+
     const houseIds = [
       ...new Set(
         orderResults
@@ -1975,8 +1928,7 @@ exports.cancelOrder = (orderId) => {
                         orderNotificationSql,
                         [actualId, "Order Cancelled", notificationMessage, 0],
                         (orderNotifErr) => {
-                          // Match existing behavior: notification failure doesn't roll back
-                          // the cancellation/refund, it's just reported.
+
                           const notifErr = dashNotifErr || orderNotifErr;
                           connection.commit((commitErr) => {
                             connection.release();
@@ -2025,9 +1977,7 @@ exports.cancelOrder = (orderId) => {
                   return finishWithNotification(null);
                 }
 
-                // Resolve userId via orders table.
-                // processorders.orderId is a foreign key to orders.id (NOT orders.orderId),
-                // so we must look it up by `id` here.
+
                 const userIdSql = `SELECT userId FROM collection_officer.orders WHERE id = ?`;
                 connection.query(
                   userIdSql,
