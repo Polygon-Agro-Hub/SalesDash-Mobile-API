@@ -1,6 +1,10 @@
 const db = require("../startup/database");
 const bcrypt = require("bcryptjs");
 const smsService = require("../services/sms-service");
+const {
+  WHOLESALE_CUSTOMER_CREDIT_LIMIT,
+  RETAIL_CUSTOMER_CREDIT_LIMIT,
+} = require("../constants/customer-credit-limits");
 
 const SALT_ROUNDS = 10;
 
@@ -47,6 +51,10 @@ exports.addCustomer = (customerData, salesAgent) => {
       const docType = customerData.docType === "PASS" ? "PASS" : "NIC";
       const buyerType =
         customerData.buyerType === "Wholesale" ? "Wholesale" : "Retail";
+      const creditLimit =
+        buyerType === "Wholesale"
+          ? WHOLESALE_CUSTOMER_CREDIT_LIMIT
+          : RETAIL_CUSTOMER_CREDIT_LIMIT;
       const companyName = customerData.companyName
         ? customerData.companyName.trim()
         : null;
@@ -74,8 +82,8 @@ exports.addCustomer = (customerData, salesAgent) => {
       const sqlCustomer = `INSERT INTO marketplaceusers (
             cusId, firstName, lastName, phoneCode, phoneNumber, email, title,
             docType, nic, buyerType, companyPhoneCode, companyPhone, companyName,
-            password, nearesCity, salesAgent, isDashUser
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`;
+            password, nearesCity, salesAgent, isDashUser, creditLimit
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`;
 
       db.collectionofficer.query(
         sqlCustomer,
@@ -97,6 +105,7 @@ exports.addCustomer = (customerData, salesAgent) => {
           customerData.city,
           salesAgent,
           1,
+          creditLimit,
         ],
         async (err, customerResult) => {
           if (err) {
