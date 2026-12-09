@@ -7,7 +7,6 @@ exports.createComplainDAO = (
   complain,
   category,
   status,
-  refNo,
 ) => {
   return new Promise((resolve, reject) => {
     const today = new Date();

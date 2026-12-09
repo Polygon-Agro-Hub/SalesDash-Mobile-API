@@ -16,7 +16,7 @@ router.delete('/:id', notificationEp.deleteByOrderId);
 router.post('/register-push-token', auth, notificationEp.registerPushToken);
 router.post('/save-push-token', auth, notificationEp.registerPushToken);
 
-// Send Notification (Triggers Expo Push Notification for background / closed app delivery)
+// Send Notification
 router.post('/send', auth, notificationEp.sendNotification);
 
 // External Webhook to trigger notifications to Sales Agents from other applications

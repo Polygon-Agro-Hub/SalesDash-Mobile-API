@@ -1,7 +1,7 @@
 const Joi = require("joi");
 
-// Create Complain Validation
-exports.createComplain = Joi.object({
+// Create Complain Validation Schema
+exports.createComplainSchema = Joi.object({
   language: Joi.string().required().messages({
     "string.empty": "Language is required.",
   }),

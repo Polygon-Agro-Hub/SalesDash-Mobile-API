@@ -1,6 +1,10 @@
 const db = require("../startup/database");
 const bcrypt = require("bcryptjs");
 const smsService = require("../services/sms-service");
+const {
+  WHOLESALE_CUSTOMER_CREDIT_LIMIT,
+  RETAIL_CUSTOMER_CREDIT_LIMIT,
+} = require("../constants/customer-credit-limits");
 
 const SALT_ROUNDS = 10;
 
@@ -47,6 +51,10 @@ exports.addCustomer = (customerData, salesAgent) => {
       const docType = customerData.docType === "PASS" ? "PASS" : "NIC";
       const buyerType =
         customerData.buyerType === "Wholesale" ? "Wholesale" : "Retail";
+      const creditLimit =
+        buyerType === "Wholesale"
+          ? WHOLESALE_CUSTOMER_CREDIT_LIMIT
+          : RETAIL_CUSTOMER_CREDIT_LIMIT;
       const companyName = customerData.companyName
         ? customerData.companyName.trim()
         : null;
@@ -74,8 +82,8 @@ exports.addCustomer = (customerData, salesAgent) => {
       const sqlCustomer = `INSERT INTO marketplaceusers (
             cusId, firstName, lastName, phoneCode, phoneNumber, email, title,
             docType, nic, buyerType, companyPhoneCode, companyPhone, companyName,
-            password, nearesCity, salesAgent, isDashUser
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`;
+            password, nearesCity, salesAgent, isDashUser, creditLimit
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`;
 
       db.collectionofficer.query(
         sqlCustomer,
@@ -97,6 +105,7 @@ exports.addCustomer = (customerData, salesAgent) => {
           customerData.city,
           salesAgent,
           1,
+          creditLimit,
         ],
         async (err, customerResult) => {
           if (err) {
@@ -215,9 +224,6 @@ async function sendCustomerWelcomeSMS(phoneCode, phoneNumber, nic) {
     return smsResult;
   } catch (error) {
     console.error("Error sending customer welcome SMS:", error);
-    // Re-throw so the caller decides how to handle it (matches
-    // sendOrderConfirmationSMS behaviour) - the caller wraps this in a
-    // try/catch that logs but never fails customer creation.
     throw error;
   }
 }
@@ -256,11 +262,6 @@ const insertBuildingData = async (customerId, customerData, contactInfo) => {
 
   await db.collectionofficer.promise().query(insertQuery, queryParams);
 
-  // Address saved successfully - send the welcome SMS with login
-  // credentials (username = phone number, password = NIC). Best effort:
-  // logged on failure but never throws, so a bad SMS gateway response
-  // can't roll back or fail customer creation, which has already
-  // succeeded at this point.
   if (contactInfo) {
     try {
       await sendCustomerWelcomeSMS(
@@ -603,9 +604,6 @@ exports.updateCustomerData = async (cusId, customerData) => {
 
     const isNicChanged = !!nic && nic !== existingNic;
 
-    // Password is re-hashed from the NIC ONLY when:
-    //   - NIC changed, and
-    //   - the customer has NOT set their own password yet (isPswUpdateed = 0)
     const shouldResetPassword = isNicChanged && !isPasswordUpdatedByCustomer;
 
     let updateCustomerQuery;
@@ -650,9 +648,6 @@ exports.updateCustomerData = async (cusId, customerData) => {
 
     await connection.commit();
 
-    // Credentials SMS (username = phone, password = NIC):
-    // only meaningful while the customer is still on the NIC password
-    // (isPswUpdateed = 0). Once they set their own password, never send it.
     if (!isPasswordUpdatedByCustomer && (isNicChanged || isPhoneChanged)) {
       try {
         await sendCustomerWelcomeSMS(
@@ -1303,9 +1298,6 @@ exports.addSavedAddress = async ({
   try {
     await conn.beginTransaction();
 
-    // ── 1. Check for duplicate saveAs across both tables for this customer ──
-    // This is the ONLY uniqueness constraint — address location and
-    // phone numbers are intentionally allowed to repeat.
     const [[hDup]] = await conn.query(
       `SELECT id FROM house WHERE customerId = ? AND LOWER(saveAs) = LOWER(?) LIMIT 1`,
       [customerId, saveAs],
@@ -1456,9 +1448,6 @@ exports.updateSavedAddress = async (
       ? parsePhone(billingPhone2)
       : { code: null, number: null };
 
-    // ── 1. Check duplicate saveAs (excluding current record by id) ──
-    // This is the ONLY uniqueness constraint — address location and
-    // phone numbers are intentionally allowed to repeat.
     if (resolvedCustomerId && saveAs) {
       const [[hSaveDup]] = await conn.query(
         `SELECT id FROM house WHERE customerId = ? AND LOWER(saveAs) = LOWER(?) AND id != ? LIMIT 1`,
