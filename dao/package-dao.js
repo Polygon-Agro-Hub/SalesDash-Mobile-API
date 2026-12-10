@@ -13,6 +13,7 @@ exports.getAllPackages = async (filters = {}) => {
             mp.productPrice, 
             mp.packingFee, 
             mp.serviceFee,
+            mp.packageFee,
             mp.isValid,
             mp.packageType,
             DATE_FORMAT(mp.startDate, '%Y-%m-%d') AS startDate,
@@ -51,7 +52,7 @@ exports.getAllPackages = async (filters = {}) => {
     }
 
     // Group by to handle DISTINCT with COUNT
-    query += ` GROUP BY mp.id, mp.displayName, mp.image, mp.status, mp.created_at, mp.description, mp.productPrice, mp.packingFee, mp.serviceFee, mp.isValid, mp.packageType, mp.startDate, mp.endDate`;
+    query += ` GROUP BY mp.id, mp.displayName, mp.image, mp.status, mp.created_at, mp.description, mp.productPrice, mp.packingFee, mp.serviceFee, mp.packageFee, mp.isValid, mp.packageType, mp.startDate, mp.endDate`;
 
     // Add ordering
     query += ` ORDER BY mp.displayName ASC`;
