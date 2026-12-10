@@ -1266,6 +1266,7 @@ o.phone2 AS orderPhone2,
                 mpp.productPrice AS packagePrice,
                 mpp.packingFee AS packagePackingFee,
                 mpp.serviceFee AS packageServiceFee,
+                mpp.packageFee,
                 mpp.status AS packageStatus
             FROM orders o
             JOIN marketplaceusers c ON o.userId = c.id
@@ -1403,9 +1404,10 @@ o.phone2 AS orderPhone2,
         packageInfo = {
           packageId: order.packageId,
           displayName: order.packageDisplayName,
-          productPrice: order.packagePrice,
-          packingFee: order.packagePackingFee,
-          serviceFee: order.packageServiceFee,
+          // productPrice: order.packagePrice,
+          // packingFee: order.packagePackingFee,
+          // serviceFee: order.packageServiceFee,
+          packageFee: order.packageFee,
           status: order.packageStatus,
           packageDetails: packageDetails,
         };
