@@ -5,18 +5,15 @@ const bodyParser = require("body-parser");
 const compression = require("compression");
 const path = require("path");
 require("dotenv").config();
-const {
-  plantcare,
-  collectionofficer,
-  admin,
-} = require("./startup/database");
+
+require("./startup/database");
+
 const setupSwagger = require("./startup/swagger");
 const { initSocket } = require("./socket/socket");
 
 const app = express();
 const server = http.createServer(app);
 
-// Initialize Socket.IO
 const io = initSocket(server);
 
 const BASE_PATH = "/agro-api/salesdash";
@@ -33,32 +30,6 @@ app.options("*", cors(corsOptions));
 app.use(bodyParser.json({ limit: "10mb" }));
 app.use(bodyParser.urlencoded({ limit: "10mb", extended: true }));
 
-
-
-// Database connection check function
-const DatabaseConnection = (db, name) => {
-  db.getConnection((err, connection) => {
-    if (err) {
-      console.error(`Error getting connection from ${name}:`, err);
-    } else {
-      connection.ping((err) => {
-        if (err) {
-          console.error(`Error pinging ${name} database:`, err);
-        } else {
-          console.log(`🗄️ Ping to ${name} database successful.`);
-        }
-        connection.release();
-      });
-    }
-  });
-};
-
-// Initial database connections
-DatabaseConnection(plantcare, "PlantCare");
-DatabaseConnection(collectionofficer, "CollectionOfficer");
-DatabaseConnection(admin, "Admin");
-
-// Pre-warm package cache in memory
 const packageCache = require("./services/package-cache");
 packageCache.refreshPackageCache().catch((err) => {
   console.warn("Could not pre-warm package cache:", err.message);
@@ -90,8 +61,7 @@ app.use(`${BASE_PATH}/api/support`, routes.support);
 app.use(`${BASE_PATH}`, routes.health);
 app.use("", routes.health);
 
-// ─── Server Time Verification ──────────────────────────────────────────────────
-// Returns the authoritative server timestamp for clock drift / inaccurate time detection
+// Server Time Verification
 app.get([`${BASE_PATH}/api/time`, `${BASE_PATH}/time`, "/time"], (req, res) => {
   res.set("Cache-Control", "no-cache, no-store, must-revalidate");
   res.set("Pragma", "no-cache");
@@ -102,10 +72,7 @@ app.get([`${BASE_PATH}/api/time`, `${BASE_PATH}/time`, "/time"], (req, res) => {
   });
 });
 
-// ─── App Version Policy ────────────────────────────────────────────────────────
-// Returns the version policy JSON that controls in-app update prompts in the
-// mobile app. Edit remote-config/app-version.json to trigger or stop prompts
-// without redeploying code.
+// App Version Policy
 app.get(`${BASE_PATH}/api/app-version`, (req, res) => {
   res.set("Cache-Control", "no-cache, no-store, must-revalidate");
   res.set("Pragma", "no-cache");
@@ -120,19 +87,6 @@ app.use((err, req, res, next) => {
   res.status(500).send("Something broke!");
 });
 
-const cron = require("node-cron");
-const notificationDao = require("./dao/notification-dao");
-
-// Run every day at midnight
-cron.schedule("00 18 * * *", async () => {
-  try {
-    await notificationDao.createPaymentReminders();
-    console.log("⏰ Payment reminders created successfully");
-  } catch (error) {
-    console.error("Error creating payment reminders:", error);
-  }
-});
-
 // Attach io instance to express app
 app.set("io", io);
 
@@ -140,12 +94,6 @@ app.set("io", io);
 server.io = io;
 server.app = app;
 
-// Configure server timeouts (2 minutes for long-running order creation/invoicing)
-server.setTimeout(120000);
-server.keepAliveTimeout = 125000;
-server.headersTimeout = 130000;
-
-// Only listen locally, Vercel will export the handler and call listen internally
 const PORT = process.env.PORT || 3000;
 if (!process.env.VERCEL) {
   server.listen(PORT, () => {

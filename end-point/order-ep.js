@@ -1,5 +1,5 @@
 const orderDao = require("../dao/orders-dao");
-const orderValidationSchema = require("../validation/orders-validation");
+const { orderValidationSchema } = require("../validation/orders-validation");
 
 exports.createOrder = async (req, res) => {
   try {
@@ -192,7 +192,7 @@ exports.getOrderByCustomerId = async (req, res) => {
       page,
       limit,
       status,
-    ); // ← pass status
+    ); 
 
     if (result.message) {
       return res.status(404).json({ success: false, message: result.message });

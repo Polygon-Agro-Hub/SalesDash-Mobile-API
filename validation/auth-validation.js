@@ -1,7 +1,7 @@
 const Joi = require("joi");
 
 // Login Schema
-const loginSchema = Joi.object({
+exports.loginSchema = Joi.object({
   empId: Joi.string().trim().required().messages({
     "string.empty": "Employee ID is required",
   }),
@@ -11,7 +11,7 @@ const loginSchema = Joi.object({
 });
 
 // Password Update Schema
-const updatePasswordSchema = Joi.object({
+exports.updatePasswordSchema = Joi.object({
   oldPassword: Joi.string().min(6).max(100).required().messages({
     "string.empty": "Old password is required",
     "string.min": "Old password must be at least 6 characters long",
@@ -25,14 +25,8 @@ const updatePasswordSchema = Joi.object({
 });
 
 // Refresh Token Schema
-const refreshTokenSchema = Joi.object({
+exports.refreshTokenSchema = Joi.object({
   refreshToken: Joi.string().trim().required().messages({
     "string.empty": "Refresh token is required",
   }),
 });
-
-module.exports = {
-  loginSchema,
-  updatePasswordSchema,
-  refreshTokenSchema,
-};

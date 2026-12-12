@@ -1,6 +1,6 @@
 const asyncHandler = require("express-async-handler");
 const complainDAO = require("../dao/complain-dao");
-const { createComplain } = require("../validation/complain-validation");
+const { createComplainSchema } = require("../validation/complain-validation");
 
 // Add Complain
 exports.createComplain = asyncHandler(async (req, res) => {
@@ -9,7 +9,7 @@ exports.createComplain = asyncHandler(async (req, res) => {
     const input = { ...req.body, saId };
 
     // Validate input using Joi
-    const { value, error } = createComplain.validate(input);
+    const { value, error } = createComplainSchema.validate(input);
     if (error) {
       return res.status(400).json({
         status: "error",
