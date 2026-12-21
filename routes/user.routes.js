@@ -83,7 +83,7 @@ router.post("/refresh-token", userAuthEp.refreshToken);
 // Get User Details
 /**
  * @openapi
- * /api/auth/get-profile:
+ * /api/auth/user/profile:
  *   get:
  *     tags:
  *       - Auth
@@ -100,7 +100,7 @@ router.get("/user/profile", auth, userAuthEp.getUserProfile);
 // Get User Password
 /**
  * @openapi
- * /api/auth/password-update:
+ * /api/auth/user/password-update:
  *   get:
  *     tags:
  *       - Auth
@@ -116,7 +116,7 @@ router.get("/user/password-update", auth, userAuthEp.getPassword);
 
 /**
  * @openapi
- * /api/auth/update-password:
+ * /api/auth/user/update-password:
  *   put:
  *     tags:
  *       - Auth

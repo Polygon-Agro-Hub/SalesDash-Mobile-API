@@ -47,6 +47,10 @@ router.post("/crash-report", supportEp.reportCrash);
  *     tags:
  *       - Support
  *     summary: Get configured crash report recipients
+ *     security: []
+ *     responses:
+ *       200:
+ *         description: Configured crash report recipients retrieved successfully
  */
 router.get("/crash-recipients", supportEp.getRecipients);
 

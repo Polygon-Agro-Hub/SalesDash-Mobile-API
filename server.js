@@ -61,7 +61,18 @@ app.use(`${BASE_PATH}/api/support`, routes.support);
 app.use(`${BASE_PATH}`, routes.health);
 app.use("", routes.health);
 
-// Server Time Verification
+/**
+ * @openapi
+ * /api/time:
+ *   get:
+ *     tags:
+ *       - System
+ *     summary: Get current server timestamp for client time verification
+ *     security: []
+ *     responses:
+ *       200:
+ *         description: Current epoch milliseconds and ISO timestamp
+ */
 app.get([`${BASE_PATH}/api/time`, `${BASE_PATH}/time`, "/time"], (req, res) => {
   res.set("Cache-Control", "no-cache, no-store, must-revalidate");
   res.set("Pragma", "no-cache");
@@ -72,7 +83,18 @@ app.get([`${BASE_PATH}/api/time`, `${BASE_PATH}/time`, "/time"], (req, res) => {
   });
 });
 
-// App Version Policy
+/**
+ * @openapi
+ * /api/app-version:
+ *   get:
+ *     tags:
+ *       - System
+ *     summary: Get mobile app minimum and recommended version policy
+ *     security: []
+ *     responses:
+ *       200:
+ *         description: App version JSON configuration returned
+ */
 app.get(`${BASE_PATH}/api/app-version`, (req, res) => {
   res.set("Cache-Control", "no-cache, no-store, must-revalidate");
   res.set("Pragma", "no-cache");
