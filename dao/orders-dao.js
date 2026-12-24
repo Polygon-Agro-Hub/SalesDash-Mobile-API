@@ -47,18 +47,19 @@ exports.processOrder = async (orderData, salesAgentId) => {
       normScheduleType === "Once a Week" || normScheduleType === "Twice a Week";
 
     if (isRecurring) {
-      const targetDates = [];
+      const rawDates = [];
       if (
         Array.isArray(orderData.calculatedOrders) &&
         orderData.calculatedOrders.length > 0
       ) {
         for (const o of orderData.calculatedOrders) {
-          const d = parseDateValue(o.date || o.dateStr);
-          if (d) targetDates.push(d);
+          const d = o.dateStr || o.date;
+          const ymd = formatDateYmdLocal(d);
+          if (ymd) rawDates.push(ymd);
         }
       }
 
-      if (targetDates.length === 0) {
+      if (rawDates.length === 0) {
         const daysArr =
           orderData.selectedDays ||
           orderData.recurringDays ||
@@ -75,7 +76,6 @@ exports.processOrder = async (orderData, salesAgentId) => {
         minDate.setDate(minDate.getDate() + recurringExtraDays);
         minDate.setHours(0, 0, 0, 0);
 
-        const allComputed = [];
         daysArr.forEach((d) => {
           const targetDay = DAY_MAP[d] !== undefined ? DAY_MAP[d] : 2;
           const firstDate = new Date(minDate);
@@ -85,70 +85,51 @@ exports.processOrder = async (orderData, salesAgentId) => {
           for (let w = 0; w < numWeeks; w++) {
             const nextDate = new Date(firstDate);
             nextDate.setDate(firstDate.getDate() + w * 7);
-            allComputed.push(nextDate);
+            const ymd = formatDateYmdLocal(nextDate);
+            if (ymd) rawDates.push(ymd);
           }
         });
-        allComputed.sort((a, b) => a.getTime() - b.getTime());
-        targetDates.push(...allComputed);
       }
 
-      for (let i = 0; i < targetDates.length; i++) {
-        const sDate = targetDates[i];
-        const isFirstOrder = i === 0;
-
-        const isFreeDelivery = Boolean(
-          orderData.isCoupon &&
-          orderData.couponType &&
-          (String(orderData.couponType).toLowerCase().includes("free") ||
-            String(orderData.couponType).toLowerCase().includes("delivery")),
-        );
-        const originalDeliveryCharge = parseFloat(
-          orderData.initialDeliveryCharge ||
-          orderData.normalDeliveryCharge ||
-          (isFreeDelivery ? 350 : orderData.deliveryCharge) ||
-          0,
-        );
-        const couponVal = isFreeDelivery
-          ? 0
-          : parseFloat(orderData.couponValue) || 0;
-
-        const currentOrderData = isFirstOrder
-          ? orderData
-          : {
-            ...orderData,
-            isConfirmed: 0,
-            isCoupon: 0,
-            couponType: null,
-            couponValue: 0.0,
-            deliveryCharge: originalDeliveryCharge,
-            fullTotal:
-              parseFloat(orderData.normalGrandTotal) ||
-              Math.max(
-                0,
-                (parseFloat(orderData.fullTotal) || 0) +
-                couponVal +
-                (isFreeDelivery ? originalDeliveryCharge : 0),
-              ),
-            total:
-              parseFloat(orderData.normalTotal) ||
-              parseFloat(orderData.total) ||
-              null,
-          };
-
-        // meta receives qualifiesForAutoConfirm from insertProcessOrder
-        const meta = {};
-        const pId = await insertProcessOrder(
-          connection,
-          orderId,
-          currentOrderData,
-          sDate,
-          userDetails,
-          meta,
-        );
-        processOrderIds.push(pId);
-        if (meta.isEpsdDate) epsdProcessOrderIds.push(pId);
+      const allScheduleDateStrings = Array.from(new Set(rawDates)).sort((a, b) =>
+        a.localeCompare(b),
+      );
+      if (allScheduleDateStrings.length === 0) {
+        throw new Error("No valid schedule dates found for recurring order");
       }
-      processOrderId = processOrderIds[0];
+
+      const firstScheduleDateStr = allScheduleDateStrings[0];
+      const lastScheduleDateStr =
+        allScheduleDateStrings[allScheduleDateStrings.length - 1];
+      const firstScheduleDate = parseLocalYmdDate(firstScheduleDateStr);
+      const totalOrderCount = allScheduleDateStrings.length;
+      const remainingOrderCount = Math.max(0, totalOrderCount - 1);
+
+      // Insert only the 1st scheduled processorders row; remaining deliveries are tracked in ordersubcriptions
+      const meta = { skipQrCodeIfUnconfirmed: true };
+      const firstProcessOrderId = await insertProcessOrder(
+        connection,
+        orderId,
+        orderData,
+        firstScheduleDate,
+        userDetails,
+        meta,
+      );
+      processOrderIds.push(firstProcessOrderId);
+      if (meta.isEpsdDate) epsdProcessOrderIds.push(firstProcessOrderId);
+      processOrderId = firstProcessOrderId;
+
+      await createOrderSubscription(connection, {
+        orderId,
+        lastSheduleDate: lastScheduleDateStr,
+        allSheduleDates: allScheduleDateStrings,
+        allocatedAmount: null,
+        usedallocated: null,
+        packPrice: null,
+        ordCount: totalOrderCount,
+        remainOrdCount: remainingOrderCount,
+        grpStatus: "Active",
+      });
     } else {
       // One Time
       const date1 = parseDateValue(orderData.sheduleDate);
@@ -744,6 +725,91 @@ function getColomboNow(dateObj = new Date()) {
   };
 }
 
+function formatDateYmdLocal(val) {
+  if (!val) return null;
+  if (typeof val === "string") {
+    const isoMatch = val.trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (isoMatch) {
+      return `${isoMatch[1]}-${isoMatch[2]}-${isoMatch[3]}`;
+    }
+  }
+  const parsed = val instanceof Date ? val : parseDateValue(val);
+  if (!parsed || isNaN(parsed.getTime())) return null;
+  const year = parsed.getFullYear();
+  const month = String(parsed.getMonth() + 1).padStart(2, "0");
+  const day = String(parsed.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function parseLocalYmdDate(ymd) {
+  const [year, month, day] = String(ymd).split("-").map(Number);
+  return new Date(year, month - 1, day, 0, 0, 0, 0);
+}
+
+/**
+ * Generates an invoice number on a separate pool connection when available so the
+ * stored procedure's internal COMMIT does not prematurely commit the outer order transaction.
+ */
+async function generateInvoiceNumber(fallbackConnection) {
+  const poolPromise =
+    db.collectionofficer && typeof db.collectionofficer.promise === "function"
+      ? db.collectionofficer.promise()
+      : null;
+
+  if (poolPromise && typeof poolPromise.getConnection === "function") {
+    const invConn = await poolPromise.getConnection();
+    try {
+      await invConn.query("CALL generate_invoice_number(@new_inv_no)");
+      const [invNoResult] = await invConn.query("SELECT @new_inv_no AS inv_no");
+      return invNoResult[0].inv_no;
+    } finally {
+      invConn.release();
+    }
+  }
+
+  await fallbackConnection.query("CALL generate_invoice_number(@new_inv_no)");
+  const [invNoResult] = await fallbackConnection.query(
+    "SELECT @new_inv_no AS inv_no",
+  );
+  return invNoResult[0].inv_no;
+}
+
+/**
+ * Persists the recurring delivery schedule metadata for an order.
+ */
+async function createOrderSubscription(connection, subscriptionData) {
+  const {
+    orderId,
+    lastSheduleDate,
+    allSheduleDates,
+    allocatedAmount = null,
+    usedallocated = null,
+    packPrice = null,
+    ordCount,
+    remainOrdCount,
+    grpStatus = "Active",
+  } = subscriptionData;
+
+  const [result] = await connection.query(
+    `INSERT INTO ordersubcriptions (
+      orderId, lastSheduleDate, allSheduleDates, allocatedAmount, usedallocated, packPrice, ordCount, remainOrdCount, grpStatus
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      orderId,
+      lastSheduleDate || null,
+      JSON.stringify(Array.isArray(allSheduleDates) ? allSheduleDates : []),
+      allocatedAmount,
+      usedallocated,
+      packPrice,
+      ordCount,
+      remainOrdCount,
+      grpStatus,
+    ],
+  );
+
+  return result.insertId;
+}
+
 async function insertProcessOrder(
   connection,
   orderId,
@@ -753,14 +819,6 @@ async function insertProcessOrder(
   meta = {},
 ) {
   try {
-    await connection.query("CALL generate_invoice_number(@new_inv_no)");
-    const [invNoResult] = await connection.query(
-      "SELECT @new_inv_no AS inv_no",
-    );
-    const invNo = invNoResult[0].inv_no;
-
-    const qrCodeDataURL = await generateQRCode(invNo);
-
     const paymentMethodValue =
       orderData.paymentMethod &&
         orderData.paymentMethod.toLowerCase().includes("card")
@@ -877,37 +935,59 @@ async function insertProcessOrder(
         ? parseFloat(orderData.deliveryCharge)
         : 0.0;
 
-    // Insert process order record WITH QR CODE and sheduleDate
-    const [result] = await connection.query(
-      `INSERT INTO processorders (
+    const shouldSkipQrCode = Boolean(
+      meta && meta.skipQrCodeIfUnconfirmed && isConfirmedValue !== 1,
+    );
+    let lastInsertError = null;
+
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const invNo = await generateInvoiceNumber(connection);
+      const qrCodeDataURL = shouldSkipQrCode ? null : await generateQRCode(invNo);
+
+      try {
+        const [result] = await connection.query(
+          `INSERT INTO processorders (
     orderid, invNo, transactionId, paymentMethod, ispaid, amount, creditPaid, moneyPaid, status, qrCode, sheduleDate,
     isConfirmed,
     isCoupon, couponType, couponValue, total, fullTotal, discount, deliveryCharge, createdAt
   ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())`,
-      [
-        orderId,
-        invNo,
-        orderData.transactionId || "",
-        paymentMethodValue,
-        isPaidValue,
-        amountValue,
-        0.0,
-        0.0,
-        "Ordered",
-        qrCodeDataURL,
-        targetScheduleDate ? new Date(targetScheduleDate) : null,
-        isConfirmedValue,
-        isCouponVal,
-        couponTypeVal,
-        couponValueVal,
-        totalVal,
-        fullTotalVal,
-        discountVal,
-        deliveryChargeVal,
-      ],
-    );
+          [
+            orderId,
+            invNo,
+            orderData.transactionId || "",
+            paymentMethodValue,
+            isPaidValue,
+            amountValue,
+            0.0,
+            0.0,
+            "Ordered",
+            qrCodeDataURL,
+            targetScheduleDate ? new Date(targetScheduleDate) : null,
+            isConfirmedValue,
+            isCouponVal,
+            couponTypeVal,
+            couponValueVal,
+            totalVal,
+            fullTotalVal,
+            discountVal,
+            deliveryChargeVal,
+          ],
+        );
 
-    return result.insertId;
+        return result.insertId;
+      } catch (insertError) {
+        lastInsertError = insertError;
+        if (insertError && insertError.code === "ER_DUP_ENTRY" && attempt < 2) {
+          console.warn(
+            `Duplicate invoice number ${invNo} on attempt ${attempt + 1}; retrying with new invoice number`,
+          );
+          continue;
+        }
+        throw insertError;
+      }
+    }
+
+    throw lastInsertError || new Error("Failed to insert process order after retries");
   } catch (error) {
     console.error("Error in insertProcessOrder:", error);
     throw new Error(`Failed to insert process order: ${error.message}`);
@@ -977,10 +1057,12 @@ async function insertOrderPackage(connection, processOrderId, orderData) {
     );
   }
 
+  const qty = parseInt(orderData.qty, 10) > 0 ? parseInt(orderData.qty, 10) : 1;
+
   // Now using processOrderId instead of orderId
   await connection.query(
-    "INSERT INTO orderpackage (orderid, packageId, createdAt) VALUES (?, ?, NOW())",
-    [processOrderId, packageId],
+    "INSERT INTO orderpackage (orderid, packageId, qty, createdAt) VALUES (?, ?, ?, NOW())",
+    [processOrderId, packageId, qty],
   );
 }
 
