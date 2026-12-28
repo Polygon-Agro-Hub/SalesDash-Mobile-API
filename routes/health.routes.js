@@ -193,8 +193,25 @@ function formatMemoryUsage(memoryUsage) {
 // ============================================================================
 
 /**
- * @route   GET /health and GET /healthz
- * @desc    Basic health check for load balancers & uptime monitors
+ * @openapi
+ * /health:
+ *   get:
+ *     tags:
+ *       - Health
+ *     summary: Basic health check for load balancers and uptime monitors (alias /healthz)
+ *     security: []
+ *     responses:
+ *       200:
+ *         description: Service is running smoothly
+ * /healthz:
+ *   get:
+ *     tags:
+ *       - Health
+ *     summary: Basic health check endpoint
+ *     security: []
+ *     responses:
+ *       200:
+ *         description: Service is running smoothly
  */
 router.get(["/health", "/healthz"], (req, res) => {
   const healthData = {
@@ -213,9 +230,29 @@ router.get(["/health", "/healthz"], (req, res) => {
 });
 
 /**
- * @route   GET /health/detailed and GET /health/details
- * @desc    Comprehensive system, memory, CPU, and live database connection diagnostics
- *          Compatible with Polygon Admin Dashboard Developer Health Monitor
+ * @openapi
+ * /health/detailed:
+ *   get:
+ *     tags:
+ *       - Health
+ *     summary: Detailed system, memory, CPU, and database connectivity diagnostics (alias /health/details)
+ *     security: []
+ *     responses:
+ *       200:
+ *         description: All systems and database pools healthy
+ *       207:
+ *         description: One or more database pools degraded
+ *       503:
+ *         description: Unhealthy - database pools unavailable
+ * /health/details:
+ *   get:
+ *     tags:
+ *       - Health
+ *     summary: Detailed diagnostics endpoint
+ *     security: []
+ *     responses:
+ *       200:
+ *         description: All systems and database pools healthy
  */
 router.get(["/health/detailed", "/health/details"], async (req, res) => {
   const dbHealth = await checkAllDatabases();
@@ -274,8 +311,16 @@ router.get(["/health/detailed", "/health/details"], async (req, res) => {
 });
 
 /**
- * @route   GET /health/live
- * @desc    Liveness probe for container orchestration
+ * @openapi
+ * /health/live:
+ *   get:
+ *     tags:
+ *       - Health
+ *     summary: Container liveness probe
+ *     security: []
+ *     responses:
+ *       200:
+ *         description: Process is alive
  */
 router.get("/health/live", (req, res) => {
   res.status(200).json({
@@ -287,8 +332,18 @@ router.get("/health/live", (req, res) => {
 });
 
 /**
- * @route   GET /health/ready
- * @desc    Readiness probe for container orchestration
+ * @openapi
+ * /health/ready:
+ *   get:
+ *     tags:
+ *       - Health
+ *     summary: Container readiness probe checking all database pools
+ *     security: []
+ *     responses:
+ *       200:
+ *         description: All databases connected and ready
+ *       503:
+ *         description: One or more database checks failed
  */
 router.get("/health/ready", async (req, res) => {
   try {
@@ -321,8 +376,16 @@ router.get("/health/ready", async (req, res) => {
 });
 
 /**
- * @route   GET /version
- * @desc    Lightweight version endpoint
+ * @openapi
+ * /version:
+ *   get:
+ *     tags:
+ *       - Health
+ *     summary: Get API service name, version, and runtime metadata
+ *     security: []
+ *     responses:
+ *       200:
+ *         description: Service metadata retrieved
  */
 router.get("/version", (req, res) => {
   res.status(200).json({
@@ -336,8 +399,27 @@ router.get("/version", (req, res) => {
 });
 
 /**
- * @route   GET /health/db/:database
- * @desc    Test a specific database pool connection
+ * @openapi
+ * /health/db/{database}:
+ *   get:
+ *     tags:
+ *       - Health
+ *     summary: Test connectivity to a specific database pool
+ *     security: []
+ *     parameters:
+ *       - in: path
+ *         name: database
+ *         required: true
+ *         schema:
+ *           type: string
+ *           enum: [plantcare, collectionofficer, admin]
+ *     responses:
+ *       200:
+ *         description: Database pool connected
+ *       404:
+ *         description: Database not recognized
+ *       503:
+ *         description: Database disconnected or timed out
  */
 router.get("/health/db/:database", async (req, res) => {
   const { database } = req.params;
@@ -364,8 +446,16 @@ router.get("/health/db/:database", async (req, res) => {
 });
 
 /**
- * @route   GET /metrics
- * @desc    Performance & resource metrics
+ * @openapi
+ * /metrics:
+ *   get:
+ *     tags:
+ *       - Health
+ *     summary: Get memory, CPU, and uptime metrics
+ *     security: []
+ *     responses:
+ *       200:
+ *         description: Resource metrics retrieved
  */
 router.get("/metrics", (req, res) => {
   const memoryUsage = process.memoryUsage();
@@ -393,8 +483,16 @@ router.get("/metrics", (req, res) => {
 });
 
 /**
- * @route   GET /home
- * @desc    API overview and directory of available endpoints
+ * @openapi
+ * /home:
+ *   get:
+ *     tags:
+ *       - Health
+ *     summary: API overview and endpoint directory
+ *     security: []
+ *     responses:
+ *       200:
+ *         description: Endpoint directory returned
  */
 router.get("/home", (req, res) => {
   const welcomeMessage = {

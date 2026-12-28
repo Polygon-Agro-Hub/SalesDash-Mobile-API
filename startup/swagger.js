@@ -23,6 +23,11 @@ const options = {
           scheme: "bearer",
           bearerFormat: "JWT",
         },
+        serviceTokenAuth: {
+          type: "apiKey",
+          in: "header",
+          name: "x-service-token",
+        },
       },
     },
     security: [
