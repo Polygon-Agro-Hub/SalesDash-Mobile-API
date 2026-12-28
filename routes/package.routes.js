@@ -2,7 +2,6 @@ const express = require("express");
 const router = express.Router();
 const packagesEp = require("../end-point/package-ep");
 const auth = require('../middleware/auth.middleware');
-const { authOrServiceToken } = require('../middleware/ownership.middleware');
 
 /**
  * @openapi
@@ -293,6 +292,6 @@ router.get("/package-item-by-product/:packageId/:productId", auth, packagesEp.ge
  *       401:
  *         description: Unauthorized
  */
-router.post("/notify-update", authOrServiceToken, packagesEp.notifyPackageUpdate);
+router.post("/notify-update", packagesEp.notifyPackageUpdate);
 
 module.exports = router;

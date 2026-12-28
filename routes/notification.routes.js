@@ -2,7 +2,6 @@ const express = require('express');
 const router = express.Router();
 const notificationEp = require('../end-point/notification-ep');
 const auth = require('../middleware/auth.middleware');
-const { authorizeNotification, authorizeOrder } = require('../middleware/ownership.middleware');
 
 /**
  * @openapi
@@ -51,7 +50,7 @@ router.get('/', auth, notificationEp.getNotifications);
  *       404:
  *         description: Notification not found
  */
-router.patch('/mark-read/:id', auth, authorizeNotification('params.id'), notificationEp.markAsReadByOrderId);
+router.patch('/mark-read/:id', auth, notificationEp.markAsReadByOrderId);
 
 /**
  * @openapi
@@ -81,7 +80,7 @@ router.patch('/mark-read/:id', auth, authorizeNotification('params.id'), notific
  *       404:
  *         description: Notification not found
  */
-router.delete('/:id', auth, authorizeNotification('params.id'), notificationEp.deleteByOrderId);
+router.delete('/:id', auth, notificationEp.deleteByOrderId);
 
 /**
  * @openapi
@@ -188,7 +187,7 @@ router.post('/save-push-token', auth, notificationEp.registerPushToken);
  *       403:
  *         description: Forbidden
  */
-router.post('/send', auth, authorizeOrder('body.orderId'), notificationEp.sendNotification);
+router.post('/send', auth, notificationEp.sendNotification);
 
 /**
  * @openapi
