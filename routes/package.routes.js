@@ -73,6 +73,31 @@ router.get("/:packageId/items", auth, packagesEp.getItemsForPackage);
 
 /**
  * @openapi
+ * /api/packages/{packageId}/addons:
+ *   get:
+ *     tags:
+ *       - Packages
+ *     summary: Get active and enabled add-on packages for a main package
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: packageId
+ *         required: true
+ *         schema:
+ *           type: integer
+ *     responses:
+ *       200:
+ *         description: Add-on packages fetched successfully
+ *       400:
+ *         description: Invalid package ID
+ *       401:
+ *         description: Unauthorized
+ */
+router.get("/:packageId/addons", auth, packagesEp.getPackageAddons);
+
+/**
+ * @openapi
  * /api/packages/marketplace-item/{mpItemId}:
  *   get:
  *     tags:
