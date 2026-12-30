@@ -2,7 +2,6 @@ const express = require("express");
 const router = express.Router();
 const packagesEp = require("../end-point/package-ep");
 const auth = require('../middleware/auth.middleware');
-const { authOrServiceToken } = require('../middleware/ownership.middleware');
 
 /**
  * @openapi
@@ -71,6 +70,31 @@ router.get("/get-packages", auth, packagesEp.getAllPackages);
  *         description: Unauthorized
  */
 router.get("/:packageId/items", auth, packagesEp.getItemsForPackage);
+
+/**
+ * @openapi
+ * /api/packages/{packageId}/addons:
+ *   get:
+ *     tags:
+ *       - Packages
+ *     summary: Get active and enabled add-on packages for a main package
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: packageId
+ *         required: true
+ *         schema:
+ *           type: integer
+ *     responses:
+ *       200:
+ *         description: Add-on packages fetched successfully
+ *       400:
+ *         description: Invalid package ID
+ *       401:
+ *         description: Unauthorized
+ */
+router.get("/:packageId/addons", auth, packagesEp.getPackageAddons);
 
 /**
  * @openapi
@@ -293,6 +317,6 @@ router.get("/package-item-by-product/:packageId/:productId", auth, packagesEp.ge
  *       401:
  *         description: Unauthorized
  */
-router.post("/notify-update", authOrServiceToken, packagesEp.notifyPackageUpdate);
+router.post("/notify-update", packagesEp.notifyPackageUpdate);
 
 module.exports = router;

@@ -53,6 +53,21 @@ exports.orderValidationSchema = Joi.object({
       otherwise: Joi.forbidden(),
     }),
 
+    addOnPackages: Joi.array()
+      .items(
+        Joi.alternatives().try(
+          Joi.number().integer().positive(),
+          Joi.object({
+            packageId: Joi.number().integer().positive().optional(),
+            id: Joi.number().integer().positive().optional(),
+            displayName: Joi.string().allow(null, "").optional(),
+            packageFee: Joi.number().min(0).optional(),
+            qty: Joi.number().integer().positive().optional(),
+          }).unknown(true),
+        ),
+      )
+      .optional(),
+
     items: Joi.array().items(exports.itemSchema).optional(),
     isFinalizeImdt: Joi.number().valid(0, 1).optional(),
     isConfirmed: Joi.number().valid(0, 1).optional(),

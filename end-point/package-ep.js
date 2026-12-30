@@ -307,4 +307,34 @@ exports.notifyPackageUpdate = asyncHandler(async (req, res) => {
   }
 });
 
+exports.getPackageAddons = asyncHandler(async (req, res) => {
+  const { packageId } = req.params;
+
+  if (!packageId || isNaN(packageId)) {
+    return res.status(400).json({ message: "Invalid package ID", data: [] });
+  }
+
+  try {
+    const addons = await packageDAO.getPackageAddons(Number(packageId));
+
+    res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+    res.setHeader("Pragma", "no-cache");
+    res.setHeader("Expires", "0");
+
+    return res.status(200).json({
+      message:
+        addons.length > 0
+          ? "Add-on packages fetched successfully"
+          : "No active add-on packages found",
+      data: addons,
+    });
+  } catch (error) {
+    console.error("Error fetching add-on packages:", error);
+    return res.status(500).json({
+      message: "Failed to fetch add-on packages",
+      error: process.env.NODE_ENV === "development" ? error.message : undefined,
+    });
+  }
+});
+
 

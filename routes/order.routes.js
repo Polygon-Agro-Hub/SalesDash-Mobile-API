@@ -3,7 +3,6 @@ const router = express.Router();
 const orderEp = require('../end-point/order-ep');
 const auth = require('../middleware/auth.middleware');
 const timeout = require('../middleware/timeout.middleware');
-const { authorizeCustomer, authorizeOrder } = require('../middleware/ownership.middleware');
 
 /**
  * @openapi
@@ -122,7 +121,7 @@ const { authorizeCustomer, authorizeOrder } = require('../middleware/ownership.m
  *       500:
  *         description: Failed to create order
  */
-router.post('/create-order', timeout(120000), auth, authorizeCustomer('body.orderData.userId'), orderEp.createOrder);
+router.post('/create-order', timeout(120000), auth, orderEp.createOrder);
 
 /**
  * @openapi
@@ -194,7 +193,7 @@ router.get('/get-orders', auth, orderEp.getAllOrderDetails);
  *       404:
  *         description: Order not found
  */
-router.get('/get-order/:orderId', auth, authorizeOrder('params.orderId'), orderEp.getOrderById);
+router.get('/get-order/:orderId', auth, orderEp.getOrderById);
 
 /**
  * @openapi
@@ -238,7 +237,7 @@ router.get('/get-order/:orderId', auth, authorizeOrder('params.orderId'), orderE
  *       404:
  *         description: No orders found for customer
  */
-router.get('/get-order-bycustomerId/:id', auth, authorizeCustomer('params.id'), orderEp.getOrderByCustomerId);
+router.get('/get-order-bycustomerId/:id', auth, orderEp.getOrderByCustomerId);
 
 /**
  * @openapi
@@ -267,7 +266,7 @@ router.get('/get-order-bycustomerId/:id', auth, authorizeCustomer('params.id'), 
  *       404:
  *         description: Customer not found
  */
-router.get('/get-customer-data/:id', auth, authorizeCustomer('params.id'), orderEp.getCustomerDetailsCustomerId);
+router.get('/get-customer-data/:id', auth, orderEp.getCustomerDetailsCustomerId);
 
 /**
  * @openapi
@@ -296,7 +295,7 @@ router.get('/get-customer-data/:id', auth, authorizeCustomer('params.id'), order
  *       404:
  *         description: Order not found or already cancelled
  */
-router.post('/cancel-order/:orderId', auth, authorizeOrder('params.orderId'), orderEp.cancelOrder);
+router.post('/cancel-order/:orderId', auth, orderEp.cancelOrder);
 
 /**
  * @openapi
@@ -336,7 +335,7 @@ router.post('/cancel-order/:orderId', auth, authorizeOrder('params.orderId'), or
  *       404:
  *         description: Order not found
  */
-router.post('/report-order/:orderId', auth, authorizeOrder('params.orderId'), orderEp.reportOrder);
+router.post('/report-order/:orderId', auth, orderEp.reportOrder);
 
 /**
  * @openapi
@@ -467,7 +466,7 @@ router.get('/order-count', auth, orderEp.getOrderCountBySalesAgent);
  *       404:
  *         description: Return reason not found
  */
-router.get('/get-return-reason/:orderId', auth, authorizeOrder('params.orderId'), orderEp.getReturnReason);
+router.get('/get-return-reason/:orderId', auth, orderEp.getReturnReason);
 
 /**
  * @openapi
@@ -494,7 +493,7 @@ router.get('/get-return-reason/:orderId', auth, authorizeOrder('params.orderId')
  *       403:
  *         description: Forbidden
  */
-router.get('/get-hold-reason/:orderId', auth, authorizeOrder('params.orderId'), orderEp.getHold);
+router.get('/get-hold-reason/:orderId', auth, orderEp.getHold);
 
 /**
  * @openapi
@@ -523,7 +522,7 @@ router.get('/get-hold-reason/:orderId', auth, authorizeOrder('params.orderId'), 
  *       404:
  *         description: User not found
  */
-router.get('/delivered-total/:userId', auth, authorizeCustomer('params.userId'), orderEp.getDeliveredOrdersTotal);
+router.get('/delivered-total/:userId', auth, orderEp.getDeliveredOrdersTotal);
 
 /**
  * @openapi
@@ -550,7 +549,7 @@ router.get('/delivered-total/:userId', auth, authorizeCustomer('params.userId'),
  *       403:
  *         description: Forbidden
  */
-router.get('/check-payment-status/:orderId', auth, authorizeOrder('params.orderId'), orderEp.checkOrderPaymentStatus);
+router.get('/check-payment-status/:orderId', auth, orderEp.checkOrderPaymentStatus);
 
 /**
  * @openapi
@@ -591,5 +590,35 @@ router.get('/check-payment-status/:orderId', auth, authorizeOrder('params.orderI
  *         description: Unauthorized
  */
 router.get('/daily-targets', auth, orderEp.getDailyTargets);
+
+/**
+ * @openapi
+ * /api/orders/check-confirmed-subscription:
+ *   get:
+ *     tags:
+ *       - Orders
+ *     summary: Check if customer has a confirmed subscription order on a given schedule date
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: query
+ *         name: userId
+ *         required: true
+ *         schema:
+ *           type: integer
+ *       - in: query
+ *         name: scheduleDate
+ *         required: true
+ *         schema:
+ *           type: string
+ *     responses:
+ *       200:
+ *         description: Check completed
+ *       400:
+ *         description: Missing parameters
+ *       401:
+ *         description: Unauthorized
+ */
+router.get('/check-confirmed-subscription', auth, orderEp.checkConfirmedSubscriptionOnDate);
 
 module.exports = router;

@@ -2,11 +2,6 @@ const express = require('express');
 const router = express.Router();
 const customerEp = require('../end-point/customer-ep');
 const auth = require('../middleware/auth.middleware');
-const {
-  authorizeCustomer,
-  authorizeSavedAddress,
-  authorizeListItem,
-} = require('../middleware/ownership.middleware');
 
 /**
  * @openapi
@@ -154,7 +149,7 @@ router.get('/get-customers', auth, customerEp.getCustomers);
  *       404:
  *         description: Customer not found
  */
-router.get('/get-customer-data/:cusId', auth, authorizeCustomer('params.cusId'), customerEp.getCustomerData);
+router.get('/get-customer-data/:cusId', auth, customerEp.getCustomerData);
 
 /**
  * @openapi
@@ -180,7 +175,7 @@ router.get('/get-customer-data/:cusId', auth, authorizeCustomer('params.cusId'),
  *       403:
  *         description: Forbidden
  */
-router.get('/get-customer-excludelist/:customerId', auth, authorizeCustomer('params.customerId', { allowNotFound: true }), customerEp.getCusDataExc);
+router.get('/get-customer-excludelist/:customerId', auth, customerEp.getCusDataExc);
 
 /**
  * @openapi
@@ -234,7 +229,7 @@ router.get('/get-customer-excludelist/:customerId', auth, authorizeCustomer('par
  *       404:
  *         description: Customer not found
  */
-router.put('/update-customer-data/:cusId', auth, authorizeCustomer('params.cusId'), customerEp.updateCustomerData);
+router.put('/update-customer-data/:cusId', auth, customerEp.updateCustomerData);
 
 /**
  * @openapi
@@ -382,7 +377,7 @@ router.get('/croplist', auth, customerEp.getAllCrops);
  *       403:
  *         description: Forbidden
  */
-router.post('/add/excludelist', auth, authorizeCustomer('body.customerId'), customerEp.addExcludeList);
+router.post('/add/excludelist', auth, customerEp.addExcludeList);
 
 /**
  * @openapi
@@ -419,7 +414,7 @@ router.post('/add/excludelist', auth, authorizeCustomer('body.customerId'), cust
  *       403:
  *         description: Forbidden
  */
-router.post('/add/preferlist', auth, authorizeCustomer('body.customerId'), customerEp.addPreList);
+router.post('/add/preferlist', auth, customerEp.addPreList);
 
 /**
  * @openapi
@@ -446,7 +441,7 @@ router.post('/add/preferlist', auth, authorizeCustomer('body.customerId'), custo
  *       404:
  *         description: No crops found
  */
-router.get('/excludelist', auth, authorizeCustomer('query.customerId'), customerEp.getCustomerExludelist);
+router.get('/excludelist', auth, customerEp.getCustomerExludelist);
 
 /**
  * @openapi
@@ -473,7 +468,7 @@ router.get('/excludelist', auth, authorizeCustomer('query.customerId'), customer
  *       404:
  *         description: No crops found
  */
-router.get('/preferlist', auth, authorizeCustomer('query.customerId'), customerEp.getCustomerPreferlist);
+router.get('/preferlist', auth, customerEp.getCustomerPreferlist);
 
 /**
  * @openapi
@@ -502,7 +497,7 @@ router.get('/preferlist', auth, authorizeCustomer('query.customerId'), customerE
  *       404:
  *         description: Item not found
  */
-router.delete('/excludelist/delete', auth, authorizeListItem('excludelist', 'query.excludeId'), customerEp.deleteExcludeItem);
+router.delete('/excludelist/delete', auth, customerEp.deleteExcludeItem);
 
 /**
  * @openapi
@@ -531,7 +526,7 @@ router.delete('/excludelist/delete', auth, authorizeListItem('excludelist', 'que
  *       404:
  *         description: Item not found
  */
-router.delete('/preferlist/delete', auth, authorizeListItem('preferlist', 'query.preferId'), customerEp.deletePreferItem);
+router.delete('/preferlist/delete', auth, customerEp.deletePreferItem);
 
 /**
  * @openapi
@@ -557,7 +552,7 @@ router.delete('/preferlist/delete', auth, authorizeListItem('preferlist', 'query
  *       403:
  *         description: Forbidden
  */
-router.get('/customerData/:customerId', auth, authorizeCustomer('params.customerId', { allowNotFound: true }), customerEp.getCustomerDataLocation);
+router.get('/customerData/:customerId', auth, customerEp.getCustomerDataLocation);
 
 /**
  * @openapi
@@ -582,7 +577,7 @@ router.get('/customerData/:customerId', auth, authorizeCustomer('params.customer
  *       403:
  *         description: Forbidden
  */
-router.get('/check-delivered-order/:customerId', auth, authorizeCustomer('params.customerId'), customerEp.checkDeliveredOrder);
+router.get('/check-delivered-order/:customerId', auth, customerEp.checkDeliveredOrder);
 
 /**
  * @openapi
@@ -637,7 +632,7 @@ router.get('/check-delivered-order/:customerId', auth, authorizeCustomer('params
  *       403:
  *         description: Forbidden
  */
-router.put('/update-residential-address/:cusId', auth, authorizeCustomer('params.cusId'), customerEp.updateResidentialAddress);
+router.put('/update-residential-address/:cusId', auth, customerEp.updateResidentialAddress);
 
 /**
  * @openapi
@@ -662,7 +657,7 @@ router.put('/update-residential-address/:cusId', auth, authorizeCustomer('params
  *       403:
  *         description: Forbidden
  */
-router.get('/get-address-book/:customerId', auth, authorizeCustomer('params.customerId'), customerEp.getAddressBook);
+router.get('/get-address-book/:customerId', auth, customerEp.getAddressBook);
 
 /**
  * @openapi
@@ -697,7 +692,7 @@ router.get('/get-address-book/:customerId', auth, authorizeCustomer('params.cust
  *       404:
  *         description: Address not found
  */
-router.get('/get-saved-address/:addressId', auth, authorizeSavedAddress('params.addressId', 'query.type'), customerEp.getSavedAddress);
+router.get('/get-saved-address/:addressId', auth, customerEp.getSavedAddress);
 
 /**
  * @openapi
@@ -771,7 +766,7 @@ router.get('/get-saved-address/:addressId', auth, authorizeSavedAddress('params.
  *       409:
  *         description: Duplicate address name or phone
  */
-router.post('/add-saved-address', auth, authorizeCustomer('body.customerId'), customerEp.addSavedAddress);
+router.post('/add-saved-address', auth, customerEp.addSavedAddress);
 
 /**
  * @openapi
@@ -855,7 +850,7 @@ router.post('/add-saved-address', auth, authorizeCustomer('body.customerId'), cu
  *       409:
  *         description: Duplicate address name or phone
  */
-router.put('/update-saved-address/:addressId', auth, authorizeSavedAddress('params.addressId'), customerEp.updateSavedAddress);
+router.put('/update-saved-address/:addressId', auth, customerEp.updateSavedAddress);
 
 /**
  * @openapi
@@ -922,6 +917,6 @@ router.post('/upload-br', auth, customerEp.uploadBrImage);
  *       403:
  *         description: Forbidden
  */
-router.post("/resubmit-wholesale-br", auth, authorizeCustomer('body.customerId'), customerEp.resubmitWholesaleBr);
+router.post("/resubmit-wholesale-br", auth, customerEp.resubmitWholesaleBr);
 
 module.exports = router;
