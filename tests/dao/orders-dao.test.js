@@ -50,6 +50,10 @@ jest.mock("../../services/order-sms-helper", () => ({
 jest.mock("../../services/polygon-notification-service", () => ({
   triggerOrderNotification: mockTriggerNotification,
   createNotification: jest.fn().mockResolvedValue(true),
+  buildPaymentReminderContent: jest.fn(() => ({
+    title: "Payment Reminder",
+    message: "Please pay to confirm your order",
+  })),
 }));
 
 const ordersDao = require("../../dao/orders-dao");
@@ -331,10 +335,32 @@ describe("ordersDao.processOrder recurring single-record insertion", () => {
     expect(mockMainConn.commit).toHaveBeenCalledTimes(1);
   });
 
-  it("keeps One Time orders inserting 1 processorders row and 0 ordersubcriptions rows with QR generation", async () => {
+  function getColomboEpsdYmd({ isPackage = 1, isWholesale = false } = {}) {
+    const parts = new Intl.DateTimeFormat("en-US", {
+      timeZone: "Asia/Colombo",
+      year: "numeric",
+      month: "numeric",
+      day: "numeric",
+      hour: "numeric",
+      hour12: false,
+    }).formatToParts(new Date());
+    const getPart = (t) => Number(parts.find((p) => p.type === t)?.value || 0);
+    const hour = getPart("hour");
+    const isAfterCutoff = hour >= 18;
+    const isAlacarte = !isWholesale && Number(isPackage) !== 1;
+    const offset = isAlacarte || isWholesale ? (isAfterCutoff ? 3 : 2) : (isAfterCutoff ? 4 : 3);
+    const d = new Date(getPart("year"), getPart("month") - 1, getPart("day") + offset);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  }
+
+  it("generates QR code for One Time Cash order when scheduled date is EPSD", async () => {
+    const epsdDate = getColomboEpsdYmd({ isPackage: 1, isWholesale: false });
+
     const result = await ordersDao.processOrder(
       buildBaseOrderData({
         sheduleType: "One Time",
+        sheduleDate: epsdDate,
+        paymentMethod: "Cash",
         calculatedOrders: undefined,
       }),
       99,
@@ -354,9 +380,50 @@ describe("ordersDao.processOrder recurring single-record insertion", () => {
     );
 
     expect(processOrderInserts).toHaveLength(1);
+    expect(processOrderInserts[0][1][9]).toBe("https://s3.example.com/qr.png");
     expect(subscriptionInserts).toHaveLength(0);
     expect(mockUploadFileToS3).toHaveBeenCalledTimes(1);
     expect(mockMainConn.commit).toHaveBeenCalledTimes(1);
+  });
+
+  it("skips QR code for One Time Cash order when scheduled date is after EPSD", async () => {
+    await ordersDao.processOrder(
+      buildBaseOrderData({
+        sheduleType: "One Time",
+        sheduleDate: "2027-02-15",
+        paymentMethod: "Cash",
+        calculatedOrders: undefined,
+      }),
+      99,
+    );
+
+    const processOrderInserts = mockMainConn.query.mock.calls.filter(([sql]) =>
+      sql.includes("INSERT INTO processorders"),
+    );
+    expect(processOrderInserts).toHaveLength(1);
+    expect(processOrderInserts[0][1][9]).toBeNull();
+    expect(mockUploadFileToS3).not.toHaveBeenCalled();
+  });
+
+  it("skips QR code for One Time Card order even when scheduled date is EPSD", async () => {
+    const epsdDate = getColomboEpsdYmd({ isPackage: 1, isWholesale: false });
+
+    await ordersDao.processOrder(
+      buildBaseOrderData({
+        sheduleType: "One Time",
+        sheduleDate: epsdDate,
+        paymentMethod: "Card",
+        calculatedOrders: undefined,
+      }),
+      99,
+    );
+
+    const processOrderInserts = mockMainConn.query.mock.calls.filter(([sql]) =>
+      sql.includes("INSERT INTO processorders"),
+    );
+    expect(processOrderInserts).toHaveLength(1);
+    expect(processOrderInserts[0][1][9]).toBeNull();
+    expect(mockUploadFileToS3).not.toHaveBeenCalled();
   });
 
   it("rolls back the transaction when ordersubcriptions insertion fails", async () => {

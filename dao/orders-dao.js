@@ -134,8 +134,8 @@ exports.processOrder = async (orderData, salesAgentId) => {
       // One Time
       const date1 = parseDateValue(orderData.sheduleDate);
 
-      // meta receives qualifiesForAutoConfirm from insertProcessOrder
-      const meta = {};
+      // meta receives qualifiesForAutoConfirm / isEpsdDate from insertProcessOrder
+      const meta = { onlyGenerateQrIfEpsdAndCash: true };
       processOrderId = await insertProcessOrder(
         connection,
         orderId,
@@ -935,9 +935,12 @@ async function insertProcessOrder(
         ? parseFloat(orderData.deliveryCharge)
         : 0.0;
 
-    const shouldSkipQrCode = Boolean(
-      meta && meta.skipQrCodeIfUnconfirmed && isConfirmedValue !== 1,
-    );
+    let shouldSkipQrCode = false;
+    if (meta && meta.onlyGenerateQrIfEpsdAndCash) {
+      shouldSkipQrCode = !(isEpsdDate && paymentMethodValue === "Cash");
+    } else if (meta && meta.skipQrCodeIfUnconfirmed && isConfirmedValue !== 1) {
+      shouldSkipQrCode = true;
+    }
     let lastInsertError = null;
 
     for (let attempt = 0; attempt < 3; attempt++) {
