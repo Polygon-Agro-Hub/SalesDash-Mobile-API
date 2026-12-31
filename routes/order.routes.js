@@ -591,4 +591,34 @@ router.get('/check-payment-status/:orderId', auth, orderEp.checkOrderPaymentStat
  */
 router.get('/daily-targets', auth, orderEp.getDailyTargets);
 
+/**
+ * @openapi
+ * /api/orders/check-confirmed-subscription:
+ *   get:
+ *     tags:
+ *       - Orders
+ *     summary: Check if customer has a confirmed subscription order on a given schedule date
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: query
+ *         name: userId
+ *         required: true
+ *         schema:
+ *           type: integer
+ *       - in: query
+ *         name: scheduleDate
+ *         required: true
+ *         schema:
+ *           type: string
+ *     responses:
+ *       200:
+ *         description: Check completed
+ *       400:
+ *         description: Missing parameters
+ *       401:
+ *         description: Unauthorized
+ */
+router.get('/check-confirmed-subscription', auth, orderEp.checkConfirmedSubscriptionOnDate);
+
 module.exports = router;

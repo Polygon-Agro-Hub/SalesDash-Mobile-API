@@ -582,3 +582,32 @@ exports.getCustomersTotalValueSummary = async (req, res) => {
     return res.status(500).json({ success: false, message: "Failed to get customers total value summary", error: error.message });
   }
 };
+
+exports.checkConfirmedSubscriptionOnDate = async (req, res) => {
+  try {
+    const { userId, scheduleDate } = req.query;
+    if (!userId || !scheduleDate) {
+      return res.status(400).json({
+        success: false,
+        message: "userId and scheduleDate are required",
+      });
+    }
+
+    const result = await orderDao.checkConfirmedSubscriptionOnDateDao(
+      Number(userId),
+      String(scheduleDate),
+    );
+
+    return res.status(200).json({
+      success: true,
+      data: result,
+    });
+  } catch (error) {
+    console.error("Error checking confirmed subscription on date:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Failed to check confirmed subscription on date",
+      error: error.message,
+    });
+  }
+};

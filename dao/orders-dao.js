@@ -134,8 +134,8 @@ exports.processOrder = async (orderData, salesAgentId) => {
       // One Time
       const date1 = parseDateValue(orderData.sheduleDate);
 
-      // meta receives qualifiesForAutoConfirm from insertProcessOrder
-      const meta = {};
+      // meta receives qualifiesForAutoConfirm / isEpsdDate from insertProcessOrder
+      const meta = { onlyGenerateQrIfEpsdAndCash: true };
       processOrderId = await insertProcessOrder(
         connection,
         orderId,
@@ -935,9 +935,12 @@ async function insertProcessOrder(
         ? parseFloat(orderData.deliveryCharge)
         : 0.0;
 
-    const shouldSkipQrCode = Boolean(
-      meta && meta.skipQrCodeIfUnconfirmed && isConfirmedValue !== 1,
-    );
+    let shouldSkipQrCode = false;
+    if (meta && meta.onlyGenerateQrIfEpsdAndCash) {
+      shouldSkipQrCode = !(isEpsdDate && paymentMethodValue === "Cash");
+    } else if (meta && meta.skipQrCodeIfUnconfirmed && isConfirmedValue !== 1) {
+      shouldSkipQrCode = true;
+    }
     let lastInsertError = null;
 
     for (let attempt = 0; attempt < 3; attempt++) {
@@ -1049,7 +1052,7 @@ async function updateSalesAgentStarsLegacy(connection, salesAgentId) {
 
 // Helper function to insert package order into orderpackage table using processOrderId
 async function insertOrderPackage(connection, processOrderId, orderData) {
-  const { packageId } = orderData;
+  const { packageId, addOnPackages } = orderData;
 
   if (!packageId) {
     throw new Error(
@@ -1064,6 +1067,19 @@ async function insertOrderPackage(connection, processOrderId, orderData) {
     "INSERT INTO orderpackage (orderid, packageId, qty, createdAt) VALUES (?, ?, ?, NOW())",
     [processOrderId, packageId, qty],
   );
+
+  // Also insert any selected add-on packages into orderpackage
+  if (Array.isArray(addOnPackages) && addOnPackages.length > 0) {
+    for (const addon of addOnPackages) {
+      const addonId = Number(addon?.packageId ?? addon?.id ?? addon);
+      if (!addonId || addonId === Number(packageId)) continue;
+      const addonQty = parseInt(addon?.qty, 10) > 0 ? parseInt(addon.qty, 10) : 1;
+      await connection.query(
+        "INSERT INTO orderpackage (orderid, packageId, qty, createdAt) VALUES (?, ?, ?, NOW())",
+        [processOrderId, addonId, addonQty],
+      );
+    }
+  }
 }
 
 // Helper function to process regular order items (isPackage = 0)
@@ -2723,4 +2739,55 @@ exports.getCustomersTotalValueSummary = async (salesAgentId, { page = 1, limit =
   } finally {
     if (connection) connection.release();
   }
+};
+
+exports.checkConfirmedSubscriptionOnDateDao = async (userId, scheduleDate) => {
+  const promiseDb = db.collectionofficer.promise();
+  const dateStr = formatDateYmdLocal(scheduleDate);
+  if (!userId || !dateStr) {
+    return {
+      hasConfirmedSubscription: false,
+      orderId: null,
+      processOrderId: null,
+      sheduleDate: dateStr || null,
+    };
+  }
+
+  const [rows] = await promiseDb.query(
+    `
+    SELECT
+      o.id AS orderId,
+      po.id AS processOrderId,
+      DATE_FORMAT(po.sheduleDate, '%Y-%m-%d') AS sheduleDate,
+      o.ordType,
+      po.status,
+      po.isConfirmed
+    FROM collection_officer.processorders po
+    INNER JOIN collection_officer.orders o ON o.id = po.orderId
+    WHERE o.userId = ?
+      AND LOWER(TRIM(COALESCE(o.ordType, ''))) IN ('subscription', 'subscribtion', 'subcription')
+      AND po.status = 'Ordered'
+      AND COALESCE(po.isConfirmed, 0) = 1
+      AND DATE(po.sheduleDate) = DATE(?)
+    ORDER BY po.id DESC
+    LIMIT 1
+    `,
+    [userId, dateStr],
+  );
+
+  if (!rows || rows.length === 0) {
+    return {
+      hasConfirmedSubscription: false,
+      orderId: null,
+      processOrderId: null,
+      sheduleDate: dateStr,
+    };
+  }
+
+  return {
+    hasConfirmedSubscription: true,
+    orderId: rows[0].orderId,
+    processOrderId: rows[0].processOrderId,
+    sheduleDate: rows[0].sheduleDate || dateStr,
+  };
 };

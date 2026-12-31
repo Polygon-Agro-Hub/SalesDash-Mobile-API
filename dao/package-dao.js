@@ -23,9 +23,10 @@ exports.getAllPackages = async (filters = {}) => {
         INNER JOIN definepackage dp ON mp.id = dp.packageId
         INNER JOIN definepackageitems dpi ON dp.id = dpi.definePackageId
         WHERE mp.isValid = 1
+          AND mp.useOfPack = ?
         `;
 
-    const queryParams = [];
+    const queryParams = [filters.useOfPack || "Main"];
 
     // Add status filter
     if (filters.status) {
@@ -303,5 +304,84 @@ exports.checkDisabledItems = async (packageId, itemIds) => {
   }
 
   return result;
+};
+
+exports.getPackageAddons = async (mainPackageId) => {
+  const addonsQuery = `
+    SELECT
+      mp.id,
+      mp.displayName,
+      mp.image,
+      mp.description,
+      mp.productPrice,
+      mp.packingFee,
+      mp.serviceFee,
+      mp.packageFee,
+      mp.packageType,
+      mp.status,
+      mp.isValid,
+      mp.useOfPack,
+      COALESCE((
+        SELECT SUM((COALESCE(mi.discountedPrice, 0) - COALESCE(mi.pkgBasePrice, 0)) * COALESCE(dpi.qty, 0))
+        FROM definepackage dp
+        INNER JOIN definepackageitems dpi ON dp.id = dpi.definePackageId
+        INNER JOIN marketplaceitems mi ON dpi.productId = mi.id
+        WHERE dp.packageId = mp.id
+      ), 0) AS savings
+    FROM packageaddon pa
+    INNER JOIN marketplacepackages mp ON pa.subId = mp.id
+    WHERE pa.mainId = ?
+      AND mp.isValid = 1
+      AND mp.status = 'Enabled'
+    ORDER BY mp.displayName ASC
+  `;
+
+  const [addons] = await db.collectionofficer
+    .promise()
+    .query(addonsQuery, [mainPackageId]);
+
+  if (!addons || addons.length === 0) {
+    return [];
+  }
+
+  const addonIds = addons.map((a) => a.id);
+  const placeholders = addonIds.map(() => "?").join(",");
+
+  const itemsQuery = `
+    SELECT
+      pd.packageId,
+      pt.typeName AS name,
+      pd.qty,
+      pd.productTypeId
+    FROM packagedetails pd
+    INNER JOIN producttypes pt ON pd.productTypeId = pt.id
+    WHERE pd.packageId IN (${placeholders})
+    ORDER BY pd.id ASC
+  `;
+
+  const [itemRows] = await db.collectionofficer
+    .promise()
+    .query(itemsQuery, addonIds);
+
+  const itemsByPackage = {};
+  for (const row of itemRows) {
+    if (!itemsByPackage[row.packageId]) {
+      itemsByPackage[row.packageId] = [];
+    }
+    itemsByPackage[row.packageId].push({
+      name: row.name,
+      qty: row.qty,
+      productTypeId: row.productTypeId,
+    });
+  }
+
+  return addons.map((addon) => {
+    const rawSavings = parseFloat(addon.savings) || 0;
+    return {
+      ...addon,
+      savings: rawSavings > 0 ? rawSavings : 0,
+      items: itemsByPackage[addon.id] || [],
+    };
+  });
 };
 

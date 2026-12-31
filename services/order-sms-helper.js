@@ -180,7 +180,7 @@ function generateOrderConfirmationSMS({
           `Invoice: #${invoiceNo}\n` +
           `Delivery Date: ${formattedDeliveryDate}\n` +
           `Thank you for choosing Polygon Holdings!\n` +
-          `Support: +94 114313433`,
+          `Support: +94 712795795`,
       };
     } else {
       return {
