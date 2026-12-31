@@ -1,12 +1,12 @@
 {
   "android": {
-    "latestVersion": "1.0.19",
-    "minimumVersion": "1.0.19",
+    "latestVersion": "1.0.20",
+    "minimumVersion": "1.0.20",
     "minOsVersion": "24"
   },
   "ios": {
-    "latestVersion": "1.0.19",
-    "minimumVersion": "1.0.19"
+    "latestVersion": "1.0.20",
+    "minimumVersion": "1.0.20"
   },
   "messages": {
     "softTitle": "New Version Available!",
