@@ -1359,7 +1359,9 @@ o.phone2 AS orderPhone2,
                 oai.unit,
                 oai.price,
                 oai.discount AS itemDiscount,
+                op.id AS orderPackageId,
                 op.packageId,
+                op.qty AS packageQty,
                 mpp.displayName AS packageDisplayName,
                 mpp.productPrice AS packagePrice,
                 mpp.packingFee AS packagePackingFee,
@@ -1373,7 +1375,7 @@ o.phone2 AS orderPhone2,
             LEFT JOIN orderpackage op ON op.orderId = p.id
             LEFT JOIN marketplacepackages mpp ON mpp.id = op.packageId
             ${whereClause}
-            ORDER BY p.sheduleDate ASC, p.id ASC
+            ORDER BY p.sheduleDate ASC, p.id ASC, op.id ASC
         `;
 
     const [orderResults] = await connection.execute(sql, [queryParam]);
@@ -1467,12 +1469,38 @@ o.phone2 AS orderPhone2,
       }
     }
 
-    // Get package details if it's a package order
+    // Get package details and add-on packages if it's a package order
     let packageDetails = [];
     let packageInfo = null;
+    let addOnPackages = [];
 
     if (order.isPackage === 1) {
-      if (order.packageId) {
+      const processPackages = [];
+      const seenPackageIds = new Set();
+      for (const row of orderResults) {
+        if (
+          row.processId === order.processId &&
+          row.packageId !== null &&
+          row.packageId !== undefined &&
+          !seenPackageIds.has(row.packageId)
+        ) {
+          seenPackageIds.add(row.packageId);
+          processPackages.push({
+            packageId: row.packageId,
+            displayName: row.packageDisplayName,
+            packageFee: row.packageFee,
+            qty:
+              parseInt(row.packageQty, 10) > 0
+                ? parseInt(row.packageQty, 10)
+                : 1,
+            status: row.packageStatus,
+          });
+        }
+      }
+
+      if (processPackages.length > 0) {
+        const pkgIds = processPackages.map((pkg) => pkg.packageId);
+        const pkgPlaceholders = pkgIds.map(() => "?").join(",");
         const packageDetailsSql = `
                     SELECT
                         pd.id,
@@ -1482,33 +1510,49 @@ o.phone2 AS orderPhone2,
                         pt.typeName AS productTypeName
                     FROM packagedetails pd
                     JOIN producttypes pt ON pt.id = pd.productTypeId
-                    WHERE pd.packageId = ?
+                    WHERE pd.packageId IN (${pkgPlaceholders})
                     ORDER BY pd.id ASC
                 `;
 
         const [packageDetailsResults] = await connection.execute(
           packageDetailsSql,
-          [order.packageId],
+          pkgIds,
         );
 
-        packageDetails = packageDetailsResults.map((detail) => ({
-          id: detail.id,
-          productTypeId: detail.productTypeId,
-          productTypeName: detail.productTypeName,
-          qty: detail.qty,
-        }));
+        const detailsByPackageId = {};
+        for (const detail of packageDetailsResults || []) {
+          if (!detailsByPackageId[detail.packageId]) {
+            detailsByPackageId[detail.packageId] = [];
+          }
+          detailsByPackageId[detail.packageId].push({
+            id: detail.id,
+            packageId: detail.packageId,
+            productTypeId: detail.productTypeId,
+            productTypeName: detail.productTypeName,
+            qty: detail.qty,
+          });
+        }
 
-        // Create package info object
+        const [mainPkg, ...addonPkgs] = processPackages;
+        packageDetails = detailsByPackageId[mainPkg.packageId] || [];
+
         packageInfo = {
-          packageId: order.packageId,
-          displayName: order.packageDisplayName,
-          // productPrice: order.packagePrice,
-          // packingFee: order.packagePackingFee,
-          // serviceFee: order.packageServiceFee,
-          packageFee: order.packageFee,
-          status: order.packageStatus,
+          packageId: mainPkg.packageId,
+          displayName: mainPkg.displayName,
+          packageFee: mainPkg.packageFee,
+          qty: mainPkg.qty,
+          status: mainPkg.status,
           packageDetails: packageDetails,
         };
+
+        addOnPackages = addonPkgs.map((addon) => ({
+          packageId: addon.packageId,
+          displayName: addon.displayName,
+          packageFee: addon.packageFee,
+          qty: addon.qty,
+          status: addon.status,
+          packageDetails: detailsByPackageId[addon.packageId] || [],
+        }));
       } else {
         console.warn("⚠️ Package order but no packageId found");
       }
@@ -1609,6 +1653,7 @@ o.phone2 AS orderPhone2,
     if (packageInfo) {
       result.packageInfo = packageInfo;
     }
+    result.addOnPackages = addOnPackages;
 
     return result;
   } catch (err) {
