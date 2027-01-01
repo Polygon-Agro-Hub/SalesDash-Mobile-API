@@ -446,3 +446,185 @@ describe("ordersDao.processOrder recurring single-record insertion", () => {
     expect(mockMainConn.release).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("ordersDao.getOrderById add-on packages", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockMainConn.release.mockImplementation(() => {});
+    mockGetConnection.mockResolvedValueOnce(mockMainConn);
+  });
+
+  it("returns main packageInfo and addOnPackages with prices and details", async () => {
+    mockMainConn.execute.mockImplementation((sql) => {
+      if (sql.includes("FROM orders o")) {
+        return Promise.resolve([
+          [
+            {
+              orderId: 9001,
+              userId: 42,
+              sheduleType: "One Time",
+              sheduleDate: "2027-01-12",
+              validityPeriod: null,
+              selectedDays: null,
+              orderTitle: "Mr",
+              orderFullName: "Nimal Perera",
+              orderPhoneCode1: "+94",
+              orderPhone1: "771234567",
+              orderPhoneCode2: "",
+              orderPhone2: "",
+              sheduleTime: "08:00 AM - 12:00 PM",
+              createdAt: "2026-12-31T08:00:00Z",
+              total: "3350.00",
+              discount: "0.00",
+              deliveryCharge: "350.00",
+              fullTotal: "3350.00",
+              isPackage: 1,
+              delivaryMethod: "Delivery",
+              title: "Mr",
+              firstName: "Nimal",
+              lastName: "Perera",
+              phoneNumber: "771234567",
+              buyerType: "Retail",
+              processId: 501,
+              invoiceNumber: "INV-2026-101",
+              status: "Ordered",
+              reportStatus: null,
+              paymentMethod: "Cash",
+              creditPaid: "0.00",
+              moneyPaid: "0.00",
+              isPaid: 0,
+              processSheduleDate: "2027-01-12",
+              productId: null,
+              qty: null,
+              unit: null,
+              price: null,
+              itemDiscount: null,
+              orderPackageId: 10,
+              packageId: 15,
+              packageQty: 1,
+              packageDisplayName: "Family Veg Box",
+              packagePrice: "2000.00",
+              packagePackingFee: "100.00",
+              packageServiceFee: "100.00",
+              packageFee: "2200.00",
+              packageStatus: "Enabled",
+            },
+            {
+              orderId: 9001,
+              userId: 42,
+              sheduleType: "One Time",
+              sheduleDate: "2027-01-12",
+              validityPeriod: null,
+              selectedDays: null,
+              orderTitle: "Mr",
+              orderFullName: "Nimal Perera",
+              orderPhoneCode1: "+94",
+              orderPhone1: "771234567",
+              orderPhoneCode2: "",
+              orderPhone2: "",
+              sheduleTime: "08:00 AM - 12:00 PM",
+              createdAt: "2026-12-31T08:00:00Z",
+              total: "3350.00",
+              discount: "0.00",
+              deliveryCharge: "350.00",
+              fullTotal: "3350.00",
+              isPackage: 1,
+              delivaryMethod: "Delivery",
+              title: "Mr",
+              firstName: "Nimal",
+              lastName: "Perera",
+              phoneNumber: "771234567",
+              buyerType: "Retail",
+              processId: 501,
+              invoiceNumber: "INV-2026-101",
+              status: "Ordered",
+              reportStatus: null,
+              paymentMethod: "Cash",
+              creditPaid: "0.00",
+              moneyPaid: "0.00",
+              isPaid: 0,
+              processSheduleDate: "2027-01-12",
+              productId: null,
+              qty: null,
+              unit: null,
+              price: null,
+              itemDiscount: null,
+              orderPackageId: 11,
+              packageId: 22,
+              packageQty: 1,
+              packageDisplayName: "Fruit Add-on",
+              packagePrice: "700.00",
+              packagePackingFee: "50.00",
+              packageServiceFee: "50.00",
+              packageFee: "800.00",
+              packageStatus: "Enabled",
+            },
+          ],
+        ]);
+      }
+      if (sql.includes("FROM orderhouse")) {
+        return Promise.resolve([
+          [{ houseNo: "10", streetName: "Main St", city: "Colombo" }],
+        ]);
+      }
+      if (sql.includes("FROM packagedetails")) {
+        return Promise.resolve([
+          [
+            {
+              id: 1,
+              packageId: 15,
+              productTypeId: 3,
+              qty: 5,
+              productTypeName: "Vegetables",
+            },
+            {
+              id: 2,
+              packageId: 22,
+              productTypeId: 4,
+              qty: 2,
+              productTypeName: "Fruits",
+            },
+          ],
+        ]);
+      }
+      return Promise.resolve([[]]);
+    });
+
+    const result = await ordersDao.getOrderById(501);
+
+    expect(result.packageInfo).toEqual({
+      packageId: 15,
+      displayName: "Family Veg Box",
+      packageFee: "2200.00",
+      qty: 1,
+      status: "Enabled",
+      packageDetails: [
+        {
+          id: 1,
+          packageId: 15,
+          productTypeId: 3,
+          productTypeName: "Vegetables",
+          qty: 5,
+        },
+      ],
+    });
+    expect(result.addOnPackages).toEqual([
+      {
+        packageId: 22,
+        displayName: "Fruit Add-on",
+        packageFee: "800.00",
+        qty: 1,
+        status: "Enabled",
+        packageDetails: [
+          {
+            id: 2,
+            packageId: 22,
+            productTypeId: 4,
+            productTypeName: "Fruits",
+            qty: 2,
+          },
+        ],
+      },
+    ]);
+  });
+});
