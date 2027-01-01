@@ -337,4 +337,41 @@ exports.getPackageAddons = asyncHandler(async (req, res) => {
   }
 });
 
+exports.getPackageItemProducts = asyncHandler(async (req, res) => {
+  const productTypeId = parseInt(req.params.productTypeId, 10);
+  const buyerType = req.query.buyerType || "Retail";
+
+  if (!Number.isInteger(productTypeId) || productTypeId <= 0) {
+    return res.status(400).json({
+      success: false,
+      message: "Invalid productTypeId",
+      data: [],
+    });
+  }
+
+  try {
+    const products = await packageDAO.getPackageItemProducts(
+      productTypeId,
+      buyerType,
+    );
+
+    res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+    res.setHeader("Pragma", "no-cache");
+    res.setHeader("Expires", "0");
+
+    return res.status(200).json({
+      success: true,
+      message: "Product type items fetched successfully",
+      data: products,
+    });
+  } catch (error) {
+    console.error("Error fetching product type items:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Failed to fetch product type items",
+      error: process.env.NODE_ENV === "development" ? error.message : undefined,
+    });
+  }
+});
+
 

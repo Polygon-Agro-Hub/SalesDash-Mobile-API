@@ -385,3 +385,32 @@ exports.getPackageAddons = async (mainPackageId) => {
   });
 };
 
+/**
+ * Returns unique enabled marketplace items belonging to a product type
+ * for the "what's included" info popup on package/add-on items.
+ */
+exports.getPackageItemProducts = async (productTypeId, buyerType = "Retail") => {
+  const query = `
+    SELECT
+      m.id,
+      m.displayName
+    FROM marketplaceitems m
+    WHERE m.productTypeId = ?
+      AND LOWER(m.category) = LOWER(?)
+      AND (m.isEnable = 1 OR m.isEnable IS NULL)
+    ORDER BY m.displayName ASC
+  `;
+
+  const [rows] = await db.collectionofficer
+    .promise()
+    .query(query, [productTypeId, buyerType || "Retail"]);
+
+  const seen = new Set();
+  return (rows || []).filter((row) => {
+    const key = String(row.displayName || "").trim().toLowerCase();
+    if (!key || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+};
+
