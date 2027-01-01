@@ -292,6 +292,36 @@ router.get("/package-item-by-product/:packageId/:productId", auth, packagesEp.ge
 
 /**
  * @openapi
+ * /api/packages/package-item-products/{productTypeId}:
+ *   get:
+ *     tags:
+ *       - Packages
+ *     summary: Get enabled marketplace items included in a product type
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: productTypeId
+ *         required: true
+ *         schema:
+ *           type: integer
+ *       - in: query
+ *         name: buyerType
+ *         schema:
+ *           type: string
+ *           default: Retail
+ *     responses:
+ *       200:
+ *         description: Product type items fetched successfully
+ *       400:
+ *         description: Invalid productTypeId
+ *       401:
+ *         description: Unauthorized
+ */
+router.get("/package-item-products/:productTypeId", auth, packagesEp.getPackageItemProducts);
+
+/**
+ * @openapi
  * /api/packages/notify-update:
  *   post:
  *     tags:
